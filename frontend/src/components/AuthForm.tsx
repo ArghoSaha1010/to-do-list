@@ -18,6 +18,7 @@ export default function AuthForm({ mode }: { mode: 'login' | 'register' }) {
     e.preventDefault(); setError(''); setBusy(true);
     const values = Object.fromEntries(new FormData(e.currentTarget));
     try {
+       console.log("authentication initiated")
       if (isRegister) await api('/auth/register', { method: 'POST', body: JSON.stringify(values) });
       else await api('/auth/login', { method: 'POST', body: JSON.stringify(values) });
       const next = nextPath();

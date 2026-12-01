@@ -1,5 +1,6 @@
 import { randomBytes, createHash } from 'node:crypto';
 import bcrypt from 'bcryptjs';
+import mongoose from 'mongoose';
 import { z } from 'zod';
 import User from '../models/User.js';
 import DeviceSession from '../models/DeviceSession.js';
@@ -37,8 +38,24 @@ export async function register(req, res) {
 export async function login(req, res) {
   const data = loginSchema.parse(req.body);
   const identifier = data.identifier.toLowerCase();
-  const user = await User.findOne({ $or: [{ email: identifier }, { username: identifier }] }).select('+passwordHash +profilePicture');
-  if (!user || !(await bcrypt.compare(data.password, user.passwordHash))) return res.status(401).json({ error: { message: 'Incorrect username/email or password' } });
+  let matches;
+  try {
+    matches = await User.find({ $or: [{ email: identifier }, { username: identifier }] })
+      .limit(1)
+      .select('+passwordHash +profilePicture')
+      .exec();
+  } catch (error) {
+    const isDatabaseError = error instanceof mongoose.Error || error?.name?.startsWith('Mongo');
+    if (!isDatabaseError) throw error;
+
+    console.error('Login database operation failed:', error.name, error.message);
+    return res.status(503).json({ error: { message: 'Login is temporarily unavailable. Please try again shortly.' } });
+  }
+
+  const user = matches[0];
+  if (!user || !(await bcrypt.compare(data.password, user.passwordHash))) {
+    return res.status(401).json({ error: { message: 'Incorrect username/email or password' } });
+  }
 
   const now = new Date();
   const stale = await DeviceSession.find({ user: user._id, expiresAt: { $lte: now } }).select('_id');

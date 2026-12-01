@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { rateLimit } from 'express-rate-limit';
 import { env } from './config/env.js';
+import { connectDatabase } from './config/database.js';
 import healthRoutes from './routes/health.routes.js';
 import authRoutes from './routes/auth.routes.js';
 import groupRoutes from './routes/group.routes.js';
@@ -24,6 +25,15 @@ app.use((req, res, next) => {
     return res.status(403).json({ error: { message: 'Request origin is not allowed' } });
   }
   next();
+});
+app.use('/api', async (req, res, next) => {
+  try {
+    await connectDatabase();
+    next();
+  } catch (error) {
+    console.error('API database connection failed:', error.name, error.message);
+    res.status(503).json({ error: { message: 'The service is temporarily unavailable. Please try again shortly.' } });
+  }
 });
 app.use('/api', rateLimit({ windowMs: 15 * 60 * 1000, limit: 300, standardHeaders: 'draft-7', legacyHeaders: false }));
 app.get('/', (req, res) => res.json({ name: 'Shared To-Do API', status: 'ok' }));
